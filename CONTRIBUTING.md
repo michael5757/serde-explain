@@ -21,6 +21,7 @@ cargo run --example batch
 - [src/lib.rs](src/lib.rs) splits a batch into raw elements and calls the typed decoder.
 - [src/diagnostic.rs](src/diagnostic.rs) translates paths into JSON Pointers and controls what gets printed.
 - [src/report.rs](src/report.rs) keeps accepted and rejected records in input order.
+- [src/validation.rs](src/validation.rs) collects rule failures and adapts Garde paths.
 - [tests/batches.rs](tests/batches.rs) covers the boundary between a document error and a rejected element.
 - [tests/diagnostics.rs](tests/diagnostics.rs) checks positions, escaping and message visibility.
 
@@ -36,9 +37,10 @@ both sides of a rejected element.
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --all-targets --locked -- -D warnings
+cargo clippy --all-targets --all-features --locked -- -D warnings
 cargo test --locked
-cargo doc --no-deps --locked
+cargo test --locked --all-features
+cargo doc --no-deps --locked --all-features
 ```
 
 CI runs manually. Include the checks you ran in your pull request. If you

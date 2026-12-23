@@ -10,12 +10,12 @@ For example, decoding `[12, "17", 300, 9]` as a batch of `u8` gives you
 
 ## Install
 
-Add these dependencies to your project's `Cargo.toml`. The first version
-is available directly from GitHub.
+To try version 0.2 from a local checkout, put the two project directories
+side by side and add these dependencies to your application's `Cargo.toml`.
 
 ```toml
 [dependencies]
-serde-explain = { git = "https://github.com/michael5757/serde-explain.git", tag = "v0.1.0" }
+serde-explain = { path = "../serde-explain" }
 serde = { version = "1", features = ["derive"] }
 ```
 
@@ -62,6 +62,75 @@ The price of the ink is a quoted string. Serde expects an unsigned integer.
 If your application accepts both forms, define that conversion on the field
 using Serde's [`deserialize_with`](https://serde.rs/field-attrs.html#deserialize_with).
 
+## Check business rules
+
+Serde can tell you whether a price fits in a `u32`. Only your application
+knows whether zero is a valid price. Call `validate_with` on the report to
+check every decoded record. No extra dependencies are required.
+
+```rust
+use serde::Deserialize;
+use serde_explain::{from_str, Kind};
+
+#[derive(Deserialize)]
+struct Offer {
+    price: u32,
+    currency: String,
+}
+
+fn main() -> Result<(), serde_explain::Diagnostic> {
+    let input = r#"[
+        {"price": 0, "currency": ""},
+        {"price": "20", "currency": "USD"},
+        {"price": 20, "currency": "USD"}
+    ]"#;
+    let report = from_str::<Offer>(input)?.validate_with(|offer, errors| {
+        if offer.price == 0 {
+            errors.field("price", "price must be positive");
+        }
+        if offer.currency.is_empty() {
+            errors.field("currency", "currency is required");
+        }
+    });
+
+    assert_eq!(report.valid()[0].index, 2);
+    assert_eq!(report.rejected().len(), 2);
+    let first = &report.rejected()[0];
+    assert_eq!(first.error.kind, Kind::Validation);
+    assert_eq!(first.errors().count(), 2);
+    assert_eq!(report.rejected()[1].error.kind, Kind::Data);
+    Ok(())
+}
+```
+
+Use `errors.reject(message)` for a rule that spans the whole record, or
+`errors.at(["items", "0", "price"], message)` for a nested value. Pass
+unescaped keys. The library adds the record index and escapes each token.
+
+Every rejected record appears once. Its first error stays in `row.error`.
+Use `row.errors()` to iterate over all failures. In JSON, additional failures
+appear under `error.related` only when present. A second validation pass
+sees only the records that passed the first. To collect several failures
+on one record, run those checks together.
+
+### Optional Garde integration
+
+If your types already implement `garde::Validate`, enable the `garde`
+feature and call `report.validate()`. Garde 0.23 requires Rust 1.87 or newer.
+
+```toml
+[dependencies]
+serde-explain = { path = "../serde-explain", features = ["garde"] }
+serde = { version = "1", features = ["derive"] }
+garde = { version = "0.23", features = ["derive"] }
+```
+
+Run `cargo run --features garde --example garde` for a complete example.
+For rules that need application settings, pass a shared context to
+`report.validate_with_context(&settings)`. Garde paths use the field names
+reported by Garde. If Serde renames a field, use a custom check with the
+wire key when you need an exact pointer into the input.
+
 ## One record
 
 Use `parse_record` for one complete JSON value, including a single array.
@@ -95,12 +164,13 @@ Check `report.rejected()` even when the batch call succeeds. Use
   In a batch the first token is the index. The empty string means the root.
   A missing field usually points to the containing object. Flattened fields,
   untagged enums and custom deserializers can obscure the exact path.
-- `kind` comes from the JSON decoder. Use this category for branching.
+- `kind` distinguishes decoder errors from `Kind::Validation` rule failures.
   The human-readable text in `detail()` can change across Serde versions.
 - `line` and `column` locate the decoder's failure, sometimes at the end of a
   token. They are relative to the raw element for a batch rejection, or to
   the full input for a document error and for `parse_record`. The column
   counts bytes. Zero can indicate a missing position or a line boundary.
+- Validation happens after decoding, so its line and column are both zero.
 - Each diagnostic stores the original error text, which may contain input
   values. Formatting and serializing a diagnostic omit that text. Object
   keys still appear in paths. A full report also includes accepted data.
@@ -126,22 +196,23 @@ This preserves duplicate keys for the target deserializer and allows borrowed
 fields. It also scans elements twice and needs memory for the input, one slice
 per record and both output partitions. Set input size limits in your application.
 
-Version 0.1 reports the first error per rejected element. It does not repair
-broken JSON, infer enum variants, run a separate validation engine, or save
-rejected payloads. Keep the original input if you need to retry records.
+Decoding stops at the first error in each element. Validation can report
+multiple failures on a decoded element. Neither step repairs broken JSON
+or saves rejected payloads. Keep the input if you need to retry records.
 
 ## Local checks and examples
 
 ```sh
-git clone https://github.com/michael5757/serde-explain.git
-cd serde-explain
 cargo test --locked
+cargo test --locked --all-features
+cargo run --example validation
+cargo run --features garde --example garde
 cargo run --example batch
 cargo run --example single
 cargo run --example rejections
 cargo fmt --all -- --check
-cargo clippy --all-targets --locked -- -D warnings
-cargo doc --no-deps --open
+cargo clippy --all-targets --all-features --locked -- -D warnings
+cargo doc --no-deps --all-features --open
 ```
 
 The [examples](https://github.com/michael5757/serde-explain/tree/main/examples)

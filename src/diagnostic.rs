@@ -3,13 +3,15 @@ use serde_json::error::Category;
 use serde_path_to_error::{Path, Segment};
 use std::fmt;
 
-/// Classification reported by the JSON decoder.
+/// Classification of a decoding or validation failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Kind {
     /// The value does not match the requested Rust type.
     Data,
+    /// A decoded value failed an application rule.
+    Validation,
     /// Invalid JSON syntax.
     Syntax,
     /// The input ended before the JSON value was complete.
@@ -37,12 +39,30 @@ pub struct Diagnostic {
     pub column: usize,
     #[serde(skip)]
     detail: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) related: Vec<Diagnostic>,
 }
 
 impl Diagnostic {
-    /// Full decoder message. May contain input values or custom error text.
+    /// Full decoder or validation message. May contain private input values.
     pub fn detail(&self) -> &str {
         &self.detail
+    }
+
+    /// Other failed rules on the same record, in the order they were reported.
+    pub fn related(&self) -> &[Diagnostic] {
+        &self.related
+    }
+
+    pub(crate) fn validation(pointer: String, detail: String) -> Self {
+        Self {
+            kind: Kind::Validation,
+            pointer,
+            line: 0,
+            column: 0,
+            detail,
+            related: Vec::new(),
+        }
     }
 
     pub(crate) fn document(error: serde_json::Error) -> Self {
@@ -72,9 +92,7 @@ impl Diagnostic {
             for segment in path {
                 let token = match segment {
                     Segment::Seq { index } => index.to_string(),
-                    Segment::Map { key } | Segment::Enum { variant: key } => {
-                        key.replace('~', "~0").replace('/', "~1")
-                    }
+                    Segment::Map { key } | Segment::Enum { variant: key } => escape_token(key),
                     // Stop at the last known ancestor instead of guessing a key.
                     Segment::Unknown => break,
                 };
@@ -88,6 +106,7 @@ impl Diagnostic {
             line: error.line(),
             column: error.column(),
             detail: error.to_string(),
+            related: Vec::new(),
         }
     }
 }
@@ -99,6 +118,7 @@ impl fmt::Debug for Diagnostic {
             .field("pointer", &self.pointer)
             .field("line", &self.line)
             .field("column", &self.column)
+            .field("related", &self.related)
             .finish_non_exhaustive()
     }
 }
@@ -119,3 +139,7 @@ impl fmt::Display for Diagnostic {
 }
 
 impl std::error::Error for Diagnostic {}
+
+pub(crate) fn escape_token(token: &str) -> String {
+    token.replace('~', "~0").replace('/', "~1")
+}

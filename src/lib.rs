@@ -4,12 +4,14 @@
 
 mod diagnostic;
 mod report;
+mod validation;
 
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
 pub use diagnostic::{Diagnostic, Kind};
 pub use report::{Accepted, Rejection, Report};
+pub use validation::ValidationErrors;
 
 /// Decodes the elements of a JSON array independently. Equivalent to [`from_slice`].
 ///
