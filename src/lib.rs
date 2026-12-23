@@ -2,6 +2,7 @@
 #![deny(missing_docs)]
 #![doc = include_str!("../README.md")]
 
+mod conversion;
 mod diagnostic;
 mod report;
 mod validation;
@@ -9,6 +10,7 @@ mod validation;
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
+pub use conversion::{coerce, Coerced};
 pub use diagnostic::{Diagnostic, Kind};
 pub use report::{Accepted, Rejection, Report};
 pub use validation::ValidationErrors;

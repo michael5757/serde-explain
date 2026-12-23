@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- Accept quoted integers, floats and booleans on selected fields with
+  `#[serde(deserialize_with = "serde_explain::coerce")]`.
+- Use `Coerced<T>` to distinguish native values from converted ones.
+  Serialization writes the typed value without its origin.
+- Keep conversion failures separate from subsequent business rule failures.
+  Existing types keep their decoding behavior until they opt in.
+
+No new dependencies or Cargo features are required. Run
+`cargo run --example conversion` for a mixed batch.
+
 ## [0.2.0](https://github.com/michael5757/serde-explain/releases/tag/v0.2.0) - 2026-12-23
 
 ### Validation

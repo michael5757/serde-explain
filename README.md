@@ -10,13 +10,12 @@ For example, decoding `[12, "17", 300, 9]` as a batch of `u8` gives you
 
 ## Install
 
-Add these dependencies to your application's `Cargo.toml` to use the
-[v0.2.0 release](https://github.com/michael5757/serde-explain/releases/tag/v0.2.0)
-directly from GitHub. Custom validation works with the default features.
+To try version 0.3 before release, place this checkout next to your application
+and add the following to its `Cargo.toml`. Adjust the path if needed.
 
 ```toml
 [dependencies]
-serde-explain = { git = "https://github.com/michael5757/serde-explain.git", tag = "v0.2.0" }
+serde-explain = { path = "../serde-explain" }
 serde = { version = "1", features = ["derive"] }
 ```
 
@@ -60,8 +59,66 @@ Check /1/price_cents
 ```
 
 The price of the ink is a quoted string. Serde expects an unsigned integer.
-If your application accepts both forms, define that conversion on the field
-using Serde's [`deserialize_with`](https://serde.rs/field-attrs.html#deserialize_with).
+If your application accepts both forms, opt in on the price field.
+
+## Accept quoted numbers and booleans
+
+Some suppliers quote prices but always send IDs as numbers. You can accept
+both price formats while keeping the ID strict. Use `Coerced<T>` to track
+which fields arrived as text, or use `deserialize_with` to keep a plain
+Rust field when you don't need that information.
+
+```rust
+use serde::Deserialize;
+use serde_explain::{from_str, Coerced, Diagnostic};
+
+#[derive(Deserialize)]
+struct Product {
+    id: u32,
+    price_cents: Coerced<u32>,
+    #[serde(deserialize_with = "serde_explain::coerce")]
+    active: bool,
+}
+
+fn main() -> Result<(), Diagnostic> {
+    let input = r#"[
+        {"id":1,"price_cents":"400","active":"true"},
+        {"id":"2","price_cents":500,"active":false}
+    ]"#;
+    let report = from_str::<Product>(input)?;
+    let product = &report.valid()[0].value;
+    assert_eq!(product.id, 1);
+    assert!(product.active);
+    assert!(product.price_cents.was_converted());
+    assert_eq!(product.price_cents.into_inner(), 400);
+    assert_eq!(report.rejected()[0].error.pointer, "/1/id");
+    Ok(())
+}
+```
+
+| Target | Accepted examples | Rejected examples |
+| --- | --- | --- |
+| `u8` | `12`, `"12"`, `"255"` | `"256"`, `"-1"`, `"1.0"`, `"1e2"` |
+| `i32` | `-5`, `"-5"` | `"+5"`, `"05"`, `" 5 "` |
+| `f32`, `f64` | `"12.5"`, `"1e3"` | `"NaN"`, `"inf"`, `"12,5"` |
+| `bool` | `true`, `"true"`, `"false"` | `1`, `"0"`, `"True"`, `"yes"` |
+
+All primitive Rust integer widths are supported, including 128-bit integers.
+Quoted text must contain a single JSON literal of the target type with no
+surrounding whitespace. Integer conversion never goes through a float.
+Floating-point results can round. Overflow to infinity and nonzero values
+that round to zero are rejected. For money, prefer integer minor units.
+
+- Use `Option<Coerced<u32>>` for nullable numbers or `Vec<Coerced<bool>>`
+  for a list. The string `"null"` is never treated as a missing value.
+- `Coerced::Native` and `Coerced::Converted` serialize as the underlying
+  scalar. Record the origin before serialization if you need it later.
+- Conversion runs during decoding. A failed conversion produces a data error
+  and skips validation for that record. A converted zero can still fail a
+  positive-price rule. Run `cargo run --example conversion` to see both cases.
+- Each selected field buffers its raw JSON token and parses it separately.
+  Use a direct JSON decoder. Serde may buffer fields internally for
+  `flatten` or untagged enums, which can prevent access to the raw token.
 
 ## Check business rules
 
@@ -121,7 +178,7 @@ feature and call `report.validate()`. Garde 0.23 requires Rust 1.87 or newer.
 
 ```toml
 [dependencies]
-serde-explain = { git = "https://github.com/michael5757/serde-explain.git", tag = "v0.2.0", features = ["garde"] }
+serde-explain = { path = "../serde-explain", features = ["garde"] }
 serde = { version = "1", features = ["derive"] }
 garde = { version = "0.23", features = ["derive"] }
 ```
@@ -204,10 +261,9 @@ or saves rejected payloads. Keep the input if you need to retry records.
 ## Local checks and examples
 
 ```sh
-git clone --branch v0.2.0 https://github.com/michael5757/serde-explain.git
-cd serde-explain
 cargo test --locked
 cargo test --locked --all-features
+cargo run --example conversion
 cargo run --example validation
 cargo run --features garde --example garde
 cargo run --example batch

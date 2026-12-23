@@ -19,6 +19,9 @@ cargo run --example batch
 ## Where things live
 
 - [src/lib.rs](src/lib.rs) splits a batch into raw elements and calls the typed decoder.
+- [src/conversion.rs](src/conversion.rs) handles quoted scalars. Test both native
+  and quoted inputs, including overflow and ambiguous spellings, in
+  [tests/conversion.rs](tests/conversion.rs).
 - [src/diagnostic.rs](src/diagnostic.rs) translates paths into JSON Pointers and controls what gets printed.
 - [src/report.rs](src/report.rs) keeps accepted and rejected records in input order.
 - [src/validation.rs](src/validation.rs) collects rule failures and adapts Garde paths.
