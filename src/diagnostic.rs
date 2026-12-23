@@ -28,6 +28,9 @@ pub enum Kind {
 pub struct Diagnostic {
     /// Error category.
     pub kind: Kind,
+    /// Candidate name for an explicitly diagnosed untagged enum.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant: Option<&'static str>,
     /// RFC 6901 pointer. An empty string means the document root.
     /// Missing fields can only be located at their containing object.
     pub pointer: String,
@@ -49,7 +52,7 @@ impl Diagnostic {
         &self.detail
     }
 
-    /// Other failed rules on the same record, in the order they were reported.
+    /// Other failed rules or enum candidates on this record, in attempt order.
     pub fn related(&self) -> &[Diagnostic] {
         &self.related
     }
@@ -57,6 +60,7 @@ impl Diagnostic {
     pub(crate) fn validation(pointer: String, detail: String) -> Self {
         Self {
             kind: Kind::Validation,
+            variant: None,
             pointer,
             line: 0,
             column: 0,
@@ -66,28 +70,21 @@ impl Diagnostic {
     }
 
     pub(crate) fn document(error: serde_json::Error) -> Self {
-        Self::new(None, None, &error)
+        Self::new(None, &error)
     }
 
-    pub(crate) fn tracked(
-        index: Option<usize>,
-        error: serde_path_to_error::Error<serde_json::Error>,
-    ) -> Self {
-        Self::new(index, Some(error.path()), error.inner())
+    pub(crate) fn tracked(error: serde_path_to_error::Error<serde_json::Error>) -> Self {
+        Self::new(Some(error.path()), error.inner())
     }
 
-    pub(crate) fn new(
-        index: Option<usize>,
-        path: Option<&Path>,
-        error: &serde_json::Error,
-    ) -> Self {
+    fn new(path: Option<&Path>, error: &serde_json::Error) -> Self {
         let kind = match error.classify() {
             Category::Data => Kind::Data,
             Category::Syntax => Kind::Syntax,
             Category::Eof => Kind::Eof,
             Category::Io => Kind::Io,
         };
-        let mut pointer = index.map(|i| format!("/{i}")).unwrap_or_default();
+        let mut pointer = String::new();
         if let Some(path) = path {
             for segment in path {
                 let token = match segment {
@@ -102,6 +99,7 @@ impl Diagnostic {
         }
         Self {
             kind,
+            variant: None,
             pointer,
             line: error.line(),
             column: error.column(),
@@ -115,6 +113,7 @@ impl fmt::Debug for Diagnostic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Diagnostic")
             .field("kind", &self.kind)
+            .field("variant", &self.variant)
             .field("pointer", &self.pointer)
             .field("line", &self.line)
             .field("column", &self.column)
@@ -125,6 +124,9 @@ impl fmt::Debug for Diagnostic {
 
 impl fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(name) = self.variant {
+            write!(f, "{name}: ")?;
+        }
         write!(f, "{:?} error at ", self.kind)?;
         if self.pointer.is_empty() {
             f.write_str("root")?;

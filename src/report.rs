@@ -20,6 +20,16 @@ pub struct Rejection {
 }
 
 impl Rejection {
+    pub(crate) fn at(index: usize, mut error: Diagnostic) -> Self {
+        let prefix = format!("/{index}");
+        for issue in std::iter::once(&mut error.pointer)
+            .chain(error.related.iter_mut().map(|d| &mut d.pointer))
+        {
+            issue.insert_str(0, &prefix);
+        }
+        Self { index, error }
+    }
+
     /// The first diagnostic followed by any additional failures for this record.
     pub fn errors(&self) -> impl Iterator<Item = &Diagnostic> {
         std::iter::once(&self.error).chain(self.error.related())

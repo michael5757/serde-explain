@@ -2,6 +2,13 @@
 
 ## 0.3.0 (unreleased)
 
+- Diagnose untagged enums with explicit candidate constructors. On failure,
+  each candidate keeps its own name, JSON Pointer and error detail.
+- Process JSON arrays and JSON Lines one record at a time with `Stream`.
+  Malformed lines are isolated. A broken array stops processing after any
+  callbacks already delivered.
+- Compare batch and stream quality with `Statistics`. Rejected records and
+  individual diagnostics are counted separately.
 - Accept quoted integers, floats and booleans on selected fields with
   `#[serde(deserialize_with = "serde_explain::coerce")]`.
 - Use `Coerced<T>` to distinguish native values from converted ones.
@@ -9,8 +16,8 @@
 - Keep conversion failures separate from subsequent business rule failures.
   Existing types keep their decoding behavior until they opt in.
 
-No new dependencies or Cargo features are required. Run
-`cargo run --example conversion` for a mixed batch.
+No new dependencies or Cargo features are required. Try the `conversion`,
+`untagged` and `stream` examples with `cargo run --example <name>`.
 
 ## [0.2.0](https://github.com/michael5757/serde-explain/releases/tag/v0.2.0) - 2026-12-23
 

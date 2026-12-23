@@ -25,6 +25,8 @@ jobs:
       - run: cargo +stable doc --no-deps --all-features --locked
       - run: cargo +stable run --locked --example validation
       - run: cargo +stable run --locked --example conversion
+      - run: cargo +stable run --locked --example untagged
+      - run: cargo +stable run --locked --example stream
       - run: cargo +stable run --locked --features garde --example garde
       - run: cargo +stable run --locked --example batch
       - run: cargo +stable run --locked --example single

@@ -24,6 +24,11 @@ cargo run --example batch
   [tests/conversion.rs](tests/conversion.rs).
 - [src/diagnostic.rs](src/diagnostic.rs) translates paths into JSON Pointers and controls what gets printed.
 - [src/report.rs](src/report.rs) keeps accepted and rejected records in input order.
+- [src/untagged.rs](src/untagged.rs) tries enum payloads in declaration order.
+- [src/stream.rs](src/stream.rs) handles array and line framing. Include late
+  input failures in tests when changing callback behavior.
+- [src/statistics.rs](src/statistics.rs) tracks record counts separately from
+  individual errors. Compare the batch and stream totals on the same input.
 - [src/validation.rs](src/validation.rs) collects rule failures and adapts Garde paths.
 - [tests/batches.rs](tests/batches.rs) covers the boundary between a document error and a rejected element.
 - [tests/diagnostics.rs](tests/diagnostics.rs) checks positions, escaping and message visibility.

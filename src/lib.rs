@@ -5,6 +5,9 @@
 mod conversion;
 mod diagnostic;
 mod report;
+mod statistics;
+mod stream;
+mod untagged;
 mod validation;
 
 use serde::Deserialize;
@@ -13,6 +16,9 @@ use serde_json::value::RawValue;
 pub use conversion::{coerce, Coerced};
 pub use diagnostic::{Diagnostic, Kind};
 pub use report::{Accepted, Rejection, Report};
+pub use statistics::Statistics;
+pub use stream::Stream;
+pub use untagged::{untagged, Attempts};
 pub use validation::ValidationErrors;
 
 /// Decodes the elements of a JSON array independently. Equivalent to [`from_slice`].
@@ -32,15 +38,28 @@ pub fn from_str<'de, T: Deserialize<'de>>(input: &'de str) -> Result<Report<T>, 
 /// # Errors
 /// Returns a document diagnostic for malformed input or a non-array root.
 pub fn from_slice<'de, T: Deserialize<'de>>(input: &'de [u8]) -> Result<Report<T>, Diagnostic> {
+    from_slice_with(input, parse_record)
+}
+
+/// Decodes a batch with an explicit record parser such as [`untagged`].
+/// The parser receives one complete JSON value. Return record-relative
+/// diagnostics and the batch adds the original array index.
+///
+/// # Errors
+/// A malformed array fails before the parser is called.
+pub fn from_slice_with<'de, T>(
+    input: &'de [u8],
+    mut parser: impl FnMut(&'de [u8]) -> Result<T, Diagnostic>,
+) -> Result<Report<T>, Diagnostic> {
     // Frame the entire array before invoking any user deserializer. RawValue
     // preserves duplicate keys, number spelling and borrowed strings.
     let records: Vec<&RawValue> = serde_json::from_slice(input).map_err(Diagnostic::document)?;
     let mut valid = Vec::new();
     let mut rejected = Vec::new();
     for (index, raw) in records.into_iter().enumerate() {
-        match decode(raw.get().as_bytes(), Some(index)) {
+        match parser(raw.get().as_bytes()) {
             Ok(value) => valid.push(Accepted { index, value }),
-            Err(error) => rejected.push(Rejection { index, error }),
+            Err(error) => rejected.push(Rejection::at(index, error)),
         }
     }
     Ok(Report::new(valid, rejected))
@@ -51,18 +70,8 @@ pub fn from_slice<'de, T: Deserialize<'de>>(input: &'de [u8]) -> Result<Report<T
 /// # Errors
 /// Returns the first deserialization error, or a diagnostic for trailing data.
 pub fn parse_record<'de, T: Deserialize<'de>>(input: &'de [u8]) -> Result<T, Diagnostic> {
-    decode(input, None)
-}
-
-fn decode<'de, T: Deserialize<'de>>(
-    input: &'de [u8],
-    index: Option<usize>,
-) -> Result<T, Diagnostic> {
     let mut decoder = serde_json::Deserializer::from_slice(input);
-    let value = serde_path_to_error::deserialize(&mut decoder)
-        .map_err(|err| Diagnostic::tracked(index, err))?;
-    decoder
-        .end()
-        .map_err(|err| Diagnostic::new(index, None, &err))?;
+    let value = serde_path_to_error::deserialize(&mut decoder).map_err(Diagnostic::tracked)?;
+    decoder.end().map_err(Diagnostic::document)?;
     Ok(value)
 }

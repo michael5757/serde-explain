@@ -2,7 +2,7 @@
 name = "serde-explain"
 version = "0.3.0"
 edition = "2021"
-description = "Decode JSON arrays with Serde, retaining valid records and indexed diagnostics for rejected ones."
+description = "Decode and validate JSON arrays and JSON Lines with Serde, per-record diagnostics and quality statistics."
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/michael5757/serde-explain"
