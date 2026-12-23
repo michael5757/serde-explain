@@ -10,12 +10,13 @@ For example, decoding `[12, "17", 300, 9]` as a batch of `u8` gives you
 
 ## Install
 
-To try version 0.2 from a local checkout, put the two project directories
-side by side and add these dependencies to your application's `Cargo.toml`.
+Add these dependencies to your application's `Cargo.toml` to use the
+[v0.2.0 release](https://github.com/michael5757/serde-explain/releases/tag/v0.2.0)
+directly from GitHub. Custom validation works with the default features.
 
 ```toml
 [dependencies]
-serde-explain = { path = "../serde-explain" }
+serde-explain = { git = "https://github.com/michael5757/serde-explain.git", tag = "v0.2.0" }
 serde = { version = "1", features = ["derive"] }
 ```
 
@@ -120,7 +121,7 @@ feature and call `report.validate()`. Garde 0.23 requires Rust 1.87 or newer.
 
 ```toml
 [dependencies]
-serde-explain = { path = "../serde-explain", features = ["garde"] }
+serde-explain = { git = "https://github.com/michael5757/serde-explain.git", tag = "v0.2.0", features = ["garde"] }
 serde = { version = "1", features = ["derive"] }
 garde = { version = "0.23", features = ["derive"] }
 ```
@@ -203,6 +204,8 @@ or saves rejected payloads. Keep the input if you need to retry records.
 ## Local checks and examples
 
 ```sh
+git clone --branch v0.2.0 https://github.com/michael5757/serde-explain.git
+cd serde-explain
 cargo test --locked
 cargo test --locked --all-features
 cargo run --example validation

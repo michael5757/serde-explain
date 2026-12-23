@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## [0.2.0](https://github.com/michael5757/serde-explain/releases/tag/v0.2.0) - 2026-12-23
+
+### Validation
 
 - Check decoded records with `Report::validate_with` and keep the original
   indices when validation and decoding failures occur in the same batch.
@@ -9,6 +11,14 @@
 - Distinguish business rules from decoding failures with `Kind::Validation`.
 - Enable the optional `garde` feature for derived checks and shared context.
   Existing callers keep the same decoding behavior without enabling a feature.
+
+### Upgrading from 0.1.0
+
+Change the Git dependency tag to `v0.2.0`. There is no need to change
+existing calls to `from_str`, `from_slice` or `parse_record`. Validation is
+opt-in and works on batch reports. Only decoded records reach your rules.
+Validation diagnostics use zero for line and column because the checks
+run on Rust values after parsing.
 
 ## 0.1.0
 
