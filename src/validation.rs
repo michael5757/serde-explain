@@ -29,6 +29,21 @@ impl ValidationErrors {
         self.at([key], message);
     }
 
+    /// Records a range violation on a single field (SE004).
+    pub fn out_of_range(&mut self, key: &str, message: impl Into<String>) {
+        self.coded(key, message.into(), crate::ErrorCode::OutOfRange);
+    }
+
+    /// Records a format violation on a single field (SE005).
+    pub fn invalid_format(&mut self, key: &str, message: impl Into<String>) {
+        self.coded(key, message.into(), crate::ErrorCode::InvalidFormat);
+    }
+
+    fn coded(&mut self, key: &str, message: String, code: crate::ErrorCode) {
+        let path = format!("/{}/{}", self.index, escape_token(key));
+        self.push(Diagnostic::validation(path, message).tagged(code, None));
+    }
+
     /// Reports a nested failure. Supply raw tokens such as `["items", "0", "sku"]`.
     /// The record index is added automatically. Use the original JSON key names.
     pub fn at<I, S>(&mut self, tokens: I, message: impl Into<String>)
@@ -41,7 +56,10 @@ impl ValidationErrors {
             pointer.push('/');
             pointer.push_str(&escape_token(token.as_ref()));
         }
-        let issue = Diagnostic::validation(pointer, message.into());
+        self.push(Diagnostic::validation(pointer, message.into()));
+    }
+
+    fn push(&mut self, issue: Diagnostic) {
         if let Some(first) = &mut self.first {
             first.related.push(issue);
         } else {

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+### Import and inspect
+
+- Check incoming keys and types against an observed schema. Compare snapshots
+  for changes to nested fields, required keys and types. The optional
+  `derive` feature builds structural profiles from Schemars types.
+- Read diagnostic codes, get suggestions for misspelled keys and render
+  a source excerpt when a position is available. Reports can group issues
+  by field, kind or code.
+- Retry only the rejected rows of a JSON array. Keep their original indices
+  and optionally check business rules again on the recovered values.
+- Read CSV, YAML sequences and TOML arrays using independent feature flags.
+- Return redacted HTTP 400 and 422 responses from Axum or Actix Web handlers.
+
+### Performance and compatibility
+
+The default JSON Lines path avoids parsing every successful line twice.
+Batch allocation now accounts for the input length and element size. See
+[the benchmark notes](docs/performance.md) for methodology and limitations.
+
+The 0.3 decoding and validation APIs remain available. Existing calls do
+not enable strict schema checks or retries. The spelling suggestions use
+one new default dependency, `strsim`. See [the API guide](docs/api.md)
+before persisting snapshots or exposing diagnostics.
+
 ## [0.3.0](https://github.com/michael5757/serde-explain/releases/tag/v0.3.0) - 2026-12-23
 
 - Diagnose untagged enums with explicit candidate constructors. On failure,

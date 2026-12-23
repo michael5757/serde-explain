@@ -31,3 +31,8 @@ jobs:
       - run: cargo +stable run --locked --example batch
       - run: cargo +stable run --locked --example single
       - run: cargo +stable run --locked --example rejections
+      - run: cargo +stable run --locked --example quality
+      - run: cargo +stable run --locked --example retry
+      - run: cargo +stable run --locked --all-features --example derive
+      - run: cargo +stable run --locked --all-features --example formats
+      - run: cargo +stable run --locked --all-features --example web

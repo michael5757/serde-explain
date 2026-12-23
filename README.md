@@ -10,15 +10,29 @@ For example, decoding `[12, "17", 300, 9]` as a batch of `u8` gives you
 
 ## Install
 
-Add these dependencies to your application's `Cargo.toml` to use
-[v0.3.0](https://github.com/michael5757/serde-explain/releases/tag/v0.3.0)
-directly from GitHub. All four additions in this release work with the default features.
+To try 0.4.0 from this checkout, put the application and the library in
+neighboring directories. Adjust the path in the application's `Cargo.toml`
+if you use a different layout.
 
 ```toml
 [dependencies]
-serde-explain = { git = "https://github.com/michael5757/serde-explain.git", tag = "v0.3.0" }
+serde-explain = { path = "../serde-explain" }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 ```
+
+The default build includes JSON, streaming, schema checks, diagnostics and
+retries. Enable only the adapters you need in the dependency's `features` list.
+
+| Feature | Use it for |
+| --- | --- |
+| `csv` | CSV records with a header row |
+| `yaml` | A YAML sequence |
+| `toml` | A named array of TOML tables |
+| `derive` | A structural schema generated from a Rust type using Schemars |
+| `axum` | Axum 0.8 handlers |
+| `actix-web` | Actix Web 4 handlers |
+| `garde` | Declarative validation with Garde 0.23 |
 
 ## Import a batch
 
@@ -179,7 +193,7 @@ feature and call `report.validate()`. Garde 0.23 requires Rust 1.87 or newer.
 
 ```toml
 [dependencies]
-serde-explain = { git = "https://github.com/michael5757/serde-explain.git", tag = "v0.3.0", features = ["garde"] }
+serde-explain = { path = "../serde-explain", features = ["garde"] }
 serde = { version = "1", features = ["derive"] }
 garde = { version = "0.23", features = ["derive"] }
 ```
@@ -368,13 +382,142 @@ Standard decoding stops at the first error in each element. Validation can repor
 multiple failures on a decoded element. Neither step repairs broken JSON
 or saves rejected payloads. Keep the input if you need to retry records.
 
+## Find misspelled keys and compare schemas
+
+Suppose an import starts sending `emial` where you expect `email`.
+You can check the keys before decoding and offer a suggestion without
+silently changing the customer's data.
+
+```rust
+use serde_explain::{Schema, ErrorCode};
+use serde_json::{json, Value};
+
+let schema = Schema::infer(&json!({"email": "", "orders": 0}));
+let report = schema.batch::<Value>(br#"[{"emial":"a@example.org","orders":3}]"#).unwrap();
+let typo = report.rejected()[0].errors()
+    .find(|e| e.code() == ErrorCode::UnknownField).unwrap();
+assert_eq!(typo.pointer, "/0/emial");
+assert_eq!(typo.suggestion(), Some("email"));
+assert_eq!(report.errors_by_field()["/email"], 1);
+
+let next = Schema::infer(&json!({"email": "", "orders": "3"}));
+assert_eq!(schema.diff(&next).len(), 1);
+```
+
+Build the schema from **one record**, then call `schema.observe(&sample)`
+for more examples. Keys present in every observed object are required.
+Arrays combine observations from all their elements. You can store a
+snapshot with `serde_json::to_string(&schema)` and reload it with
+`serde_json::from_str::<Schema>`. Snapshots keep names and types, so treat
+dynamic keys as potentially sensitive.
+
+`Schema::diff` reports added keys, removed keys, type changes and changes
+in required status. Paths use JSON Pointer escaping and `/*` for array
+elements. Two nonempty arrays are compared by element shape. Empty arrays
+give no evidence about element types. A rename appears as a removal and
+an addition. A sample describes what you've seen, not every possible input.
+
+Use `Schema::check` for a JSON value, `Schema::decode` for one record, or
+`Schema::batch` for an array. These checks are strict about unexpected keys
+and run **before** field conversions. They inspect a `serde_json::Value`,
+then pass the original bytes to the typed decoder only if the checks pass.
+Avoid this extra step for imports that deliberately accept unknown keys
+or multiple wire formats. For a Rust type, see `examples/derive.rs`.
+
+## Read diagnostics
+
+Call `error.code().as_str()` for the machine-readable code. Use
+`error.render(record)` in a local debugging tool to see the source line
+and a caret when Serde provides a location. This method explicitly shows
+the source and error detail. Don't send that output to a public client.
+Schema checks run on a parsed value, so they identify a path without a
+line number. Suggestions require a unique nearby key and never rewrite input.
+
+Use `report.errors_by_kind()`, `errors_by_code()`, `errors_by_field()` or
+`most_common_errors(5)` to group diagnostics. Grouping strips the outer
+record index and keeps nested indices. A single rejected row can contribute
+several diagnostics. See the [API guide](docs/api.md) for the code table
+and compatibility notes, and the [benchmark notes](docs/performance.md)
+for measurements and reproducible workloads.
+
+## Retry rejected rows
+
+```rust
+use serde_explain::{Coerced, RetryBatch};
+
+let batch = RetryBatch::<u16>::from_slice(br#"[1,"2","0","bad"]"#).unwrap();
+let report = batch.retry_checked(
+    |_, bytes| Coerced::<u16>::parse(bytes).map(Coerced::into_inner),
+    |qty, errors| {
+        if *qty == 0 {
+            errors.reject("expected a positive quantity");
+        }
+    },
+).into_report();
+assert_eq!(report.valid()[1].index, 1);
+assert_eq!(report.rejected()[0].index, 2);
+assert_eq!(report.total(), 4);
+```
+
+`RetryBatch` borrows the input JSON array and keeps a slice per record.
+Each pass replaces the current failures with the new outcomes, preserving
+the original indices. `retry_with` only runs the supplied decoder.
+`retry_checked` also runs your new rules on successfully retried values.
+Neither rechecks previously accepted rows. Use `validate_with` to recheck
+all accepted rows. Keep a copy of earlier diagnostics if you need a history.
+
+## Read other formats
+
+With `features = ["csv", "yaml", "toml"]`, all three calls below return
+the same kind of batch report. Each adapter also works independently.
+
+```rust
+#[cfg(all(feature = "csv", feature = "yaml", feature = "toml"))]
+fn main() -> Result<(), serde_explain::Diagnostic> {
+    use serde_explain::formats;
+    #[derive(serde::Deserialize)]
+    struct Row { qty: u32 }
+    let csv = formats::csv::<Row>(&b"qty\n2\nbad\n"[..])?;
+    let yaml = formats::yaml::<Row>("- qty: 2\n- qty: bad")?;
+    let toml = formats::toml::<Row>("[[rows]]\nqty=2\n[[rows]]\nqty='bad'", "rows")?;
+    for report in [csv, yaml, toml] {
+        assert_eq!(report.valid()[0].value.qty, 2);
+        assert_eq!(report.rejected()[0].error.pointer, "/1/qty");
+    }
+    Ok(())
+}
+# #[cfg(not(all(feature = "csv", feature = "yaml", feature = "toml")))]
+# fn main() {}
+```
+
+CSV reads from a reader, skips the header when numbering records, and
+handles multiline quoted cells. Missing or duplicate headers fail the
+document. YAML and TOML load the document in memory and decode each element
+to an owned Rust value. TOML pointers start at the selected array. The
+JSON-specific raw scalar adapters, streaming and retries remain JSON-only.
+
+## Return HTTP errors
+
+Enable `axum` or `actix-web` and add the corresponding framework to your
+application. Call `serde_explain::web::batch::<Order>(&body)?` from a handler
+that takes the framework's byte extractor and returns
+`Result<_, serde_explain::web::BatchError>`. A malformed array returns 400.
+Any rejected record returns 422 with a count, first failed index and code.
+To include business rules, call `from_slice`, then `validate_with`, then
+`require_all()`. See `examples/web.rs` for both routes. Set your own body
+size and content-type policy in the application.
+
 ## Local checks and examples
 
 ```sh
-git clone --branch v0.3.0 https://github.com/michael5757/serde-explain.git
-cd serde-explain
 cargo test --locked
 cargo test --locked --all-features
+cargo run --example quality
+cargo run --example retry
+cargo run --example formats --features csv,yaml,toml
+cargo run --example derive --features derive
+cargo run --example web --features axum,actix-web
+cargo bench --bench import
 cargo run --example conversion
 cargo run --example untagged
 cargo run --example stream

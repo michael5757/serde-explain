@@ -4,11 +4,24 @@
 
 mod conversion;
 mod diagnostic;
+#[cfg(any(feature = "csv", feature = "yaml", feature = "toml"))]
+pub mod formats;
+mod insights;
 mod report;
+mod retry;
+mod schema;
 mod statistics;
 mod stream;
 mod untagged;
 mod validation;
+#[cfg(any(feature = "axum", feature = "actix-web"))]
+pub mod web;
+
+pub use insights::ErrorCode;
+pub use retry::RetryBatch;
+pub use schema::{Change, Schema};
+#[cfg(feature = "derive")]
+pub use schemars::{self, JsonSchema as Explain};
 
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -54,7 +67,12 @@ pub fn from_slice_with<'de, T>(
     // Frame the entire array before invoking any user deserializer. RawValue
     // preserves duplicate keys, number spelling and borrowed strings.
     let records: Vec<&RawValue> = serde_json::from_slice(input).map_err(Diagnostic::document)?;
-    let mut valid = Vec::new();
+    // Avoid repeated growth on ordinary imports without committing an
+    // unbounded allocation for large target types or mostly invalid batches.
+    let capacity = records
+        .len()
+        .min(2_097_152 / std::mem::size_of::<Accepted<T>>());
+    let mut valid = Vec::with_capacity(capacity);
     let mut rejected = Vec::new();
     for (index, raw) in records.into_iter().enumerate() {
         match parser(raw.get().as_bytes()) {

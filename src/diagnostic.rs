@@ -4,7 +4,7 @@ use serde_path_to_error::{Path, Segment};
 use std::fmt;
 
 /// Classification of a decoding or validation failure.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Kind {
@@ -41,7 +41,9 @@ pub struct Diagnostic {
     /// or when the decoder provides no position.
     pub column: usize,
     #[serde(skip)]
-    detail: String,
+    detail: Box<str>,
+    #[serde(skip)]
+    pub(crate) hint: Option<Box<(crate::ErrorCode, Option<String>)>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) related: Vec<Diagnostic>,
 }
@@ -64,7 +66,8 @@ impl Diagnostic {
             pointer,
             line: 0,
             column: 0,
-            detail,
+            detail: detail.into_boxed_str(),
+            hint: None,
             related: Vec::new(),
         }
     }
@@ -84,29 +87,34 @@ impl Diagnostic {
             Category::Eof => Kind::Eof,
             Category::Io => Kind::Io,
         };
-        let mut pointer = String::new();
-        if let Some(path) = path {
-            for segment in path {
-                let token = match segment {
-                    Segment::Seq { index } => index.to_string(),
-                    Segment::Map { key } | Segment::Enum { variant: key } => escape_token(key),
-                    // Stop at the last known ancestor instead of guessing a key.
-                    Segment::Unknown => break,
-                };
-                pointer.push('/');
-                pointer.push_str(&token);
-            }
-        }
         Self {
             kind,
             variant: None,
-            pointer,
+            pointer: path_pointer(path),
             line: error.line(),
             column: error.column(),
-            detail: error.to_string(),
+            detail: error.to_string().into_boxed_str(),
+            hint: None,
             related: Vec::new(),
         }
     }
+}
+
+pub(crate) fn path_pointer(path: Option<&Path>) -> String {
+    let mut pointer = String::new();
+    if let Some(path) = path {
+        for segment in path {
+            let token = match segment {
+                Segment::Seq { index } => index.to_string(),
+                Segment::Map { key } | Segment::Enum { variant: key } => escape_token(key),
+                // Stop at the last known ancestor instead of guessing a key.
+                Segment::Unknown => break,
+            };
+            pointer.push('/');
+            pointer.push_str(&token);
+        }
+    }
+    pointer
 }
 
 impl fmt::Debug for Diagnostic {
@@ -143,5 +151,9 @@ impl fmt::Display for Diagnostic {
 impl std::error::Error for Diagnostic {}
 
 pub(crate) fn escape_token(token: &str) -> String {
-    token.replace('~', "~0").replace('/', "~1")
+    if token.contains(['~', '/']) {
+        token.replace('~', "~0").replace('/', "~1")
+    } else {
+        token.to_owned()
+    }
 }

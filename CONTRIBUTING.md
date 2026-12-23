@@ -24,6 +24,13 @@ cargo run --example batch
   [tests/conversion.rs](tests/conversion.rs).
 - [src/diagnostic.rs](src/diagnostic.rs) translates paths into JSON Pointers and controls what gets printed.
 - [src/report.rs](src/report.rs) keeps accepted and rejected records in input order.
+- [src/schema.rs](src/schema.rs) profiles incoming shapes. Test spelling
+  suggestions with ambiguous input and unusual JSON Pointer keys.
+- [src/retry.rs](src/retry.rs) preserves original indices across passes.
+- [src/formats.rs](src/formats.rs) and [src/web.rs](src/web.rs) contain
+  optional adapters. Exercise each feature on its own and in combination.
+- [src/insights.rs](src/insights.rs) defines [diagnostic codes](docs/api.md).
+  Keep their serialized names stable.
 - [src/untagged.rs](src/untagged.rs) tries enum payloads in declaration order.
 - [src/stream.rs](src/stream.rs) handles array and line framing. Include late
   input failures in tests when changing callback behavior.
@@ -49,6 +56,7 @@ cargo clippy --all-targets --all-features --locked -- -D warnings
 cargo test --locked
 cargo test --locked --all-features
 cargo doc --no-deps --locked --all-features
+cargo bench --locked --bench import
 ```
 
 CI runs manually. Include the checks you ran in your pull request. If you

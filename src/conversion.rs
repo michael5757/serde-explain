@@ -17,6 +17,22 @@ pub enum Coerced<T> {
 }
 
 impl<T> Coerced<T> {
+    /// Converts a complete JSON scalar, retaining its origin on success.
+    ///
+    /// # Errors
+    /// Returns SE008 on conversion failure, preserving syntax errors separately.
+    pub fn parse<'de>(bytes: &'de [u8]) -> Result<Self, crate::Diagnostic>
+    where
+        Self: Deserialize<'de>,
+    {
+        crate::parse_record(bytes).map_err(|e| {
+            if e.kind == crate::Kind::Data {
+                e.tagged(crate::ErrorCode::Conversion, None)
+            } else {
+                e
+            }
+        })
+    }
     /// Whether the original JSON token was a string.
     pub fn was_converted(&self) -> bool {
         matches!(self, Self::Converted(_))

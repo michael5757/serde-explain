@@ -1,25 +1,58 @@
 [package]
 name = "serde-explain"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
-description = "Decode and validate JSON arrays and JSON Lines with Serde, per-record diagnostics and quality statistics."
+description = "Decode, validate and retry data imports with structured diagnostics, schema checks and optional web adapters."
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/michael5757/serde-explain"
 keywords = ["serde", "json", "diagnostics", "batch", "deserialization"]
 categories = ["encoding", "parsing"]
-include = ["src/**", "tests/**", "examples/**", "README.md", "LICENSE-*", "CHANGELOG.md"]
+include = ["src/**", "tests/**", "examples/**", "benches/**", "docs/**", "README.md", "LICENSE-*", "CHANGELOG.md"]
 
 [features]
 default = []
 garde = ["dep:garde"]
+csv = ["dep:csv"]
+yaml = ["dep:yaml_serde"]
+toml = ["dep:toml"]
+axum = ["dep:axum"]
+actix-web = ["dep:actix-web"]
+derive = ["dep:schemars"]
 
 [dependencies]
+strsim = "0.11"
+csv = { version = "1.4", optional = true }
+yaml_serde = { version = "0.10", optional = true }
+toml = { version = "1", optional = true, default-features = false, features = ["parse", "serde", "std"] }
+axum = { version = "0.8", optional = true, default-features = false, features = ["json"] }
+actix-web = { version = "4", optional = true, default-features = false }
+schemars = { version = "1", optional = true }
 garde = { version = "0.23", optional = true, default-features = false, features = ["derive", "serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1.0", features = ["raw_value"] }
 serde_path_to_error = "0.1.20"
 
+[dev-dependencies]
+tokio = { version = "1", features = ["rt"] }
+tower = { version = "0.5", features = ["util"] }
+
 [[example]]
 name = "garde"
 required-features = ["garde"]
+
+[[bench]]
+name = "import"
+harness = false
+
+[[example]]
+name = "formats"
+required-features = ["csv", "yaml", "toml"]
+
+[[example]]
+name = "web"
+required-features = ["axum", "actix-web"]
+
+[[example]]
+name = "derive"
+required-features = ["derive"]

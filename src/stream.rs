@@ -13,6 +13,7 @@ type Check<'a, T> = dyn FnMut(&T, &mut ValidationErrors) + 'a;
 /// each result before the next record is decoded. Values must own their data.
 /// Memory use depends on the largest record, plus anything the callback retains.
 pub struct Stream<'a, T> {
+    custom: bool,
     parse: Box<Parser<'a, T>>,
     check: Option<Box<Check<'a, T>>>,
 }
@@ -26,7 +27,11 @@ impl<'a, T: DeserializeOwned + 'a> Default for Stream<'a, T> {
 impl<'a, T: DeserializeOwned + 'a> Stream<'a, T> {
     /// Uses the standard JSON decoder.
     pub fn new() -> Self {
-        Self::with_decoder(|bytes| parse_record(bytes))
+        Self {
+            custom: false,
+            parse: Box::new(|bytes| parse_record(bytes)),
+            check: None,
+        }
     }
 }
 
@@ -35,6 +40,7 @@ impl<'a, T> Stream<'a, T> {
     pub fn with_decoder(parse: impl FnMut(&[u8]) -> Result<T, Diagnostic> + 'a) -> Self {
         Self {
             parse: Box::new(parse),
+            custom: true,
             check: None,
         }
     }
@@ -47,9 +53,33 @@ impl<'a, T> Stream<'a, T> {
         self
     }
 
-    fn process(&mut self, bytes: &[u8], stats: &mut Statistics) -> Result<Accepted<T>, Rejection> {
+    fn process(
+        &mut self,
+        bytes: &[u8],
+        line: bool,
+        stats: &mut Statistics,
+    ) -> Result<Accepted<T>, Rejection> {
         let index = stats.total();
-        let row = (self.parse)(bytes)
+        // A typed decoder can fail on a wrong opening token before it
+        // encounters broken syntax. Recheck only failed default decodes.
+        // Custom parsers must always receive a complete JSON frame.
+        let decoded = if !line {
+            (self.parse)(bytes)
+        } else if self.custom {
+            serde_json::from_slice::<&RawValue>(bytes)
+                .map_err(Diagnostic::document)
+                .and_then(|_| (self.parse)(bytes))
+        } else {
+            (self.parse)(bytes).map_err(|err| {
+                if err.kind == crate::Kind::Data {
+                    if let Err(syntax) = serde_json::from_slice::<&RawValue>(bytes) {
+                        return Diagnostic::document(syntax);
+                    }
+                }
+                err
+            })
+        };
+        let row = decoded
             .map_err(|error| Rejection::at(index, error))
             .and_then(|value| {
                 if let Some(check) = &mut self.check {
@@ -92,16 +122,7 @@ impl<'a, T> Stream<'a, T> {
             if line.last() == Some(&b'\r') {
                 line.pop();
             }
-            // A typed decoder can fail on the opening token before it sees
-            // malformed syntax later in the line. Check the frame first.
-            match serde_json::from_slice::<&RawValue>(&line) {
-                Ok(_) => emit(self.process(&line, &mut stats)),
-                Err(error) => {
-                    let row = Rejection::at(stats.total(), Diagnostic::document(error));
-                    stats.reject(&row);
-                    emit(Err(row));
-                }
-            }
+            emit(self.process(&line, true, &mut stats));
         }
         Ok(stats)
     }
@@ -121,7 +142,7 @@ impl<'a, T> Stream<'a, T> {
         let mut stats = Statistics::default();
         decoder
             .deserialize_seq(ArrayVisitor(|raw: &RawValue| {
-                emit(self.process(raw.get().as_bytes(), &mut stats));
+                emit(self.process(raw.get().as_bytes(), false, &mut stats));
             }))
             .map_err(Diagnostic::document)?;
         decoder.end().map_err(Diagnostic::document)?;

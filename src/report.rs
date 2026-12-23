@@ -22,10 +22,13 @@ pub struct Rejection {
 impl Rejection {
     pub(crate) fn at(index: usize, mut error: Diagnostic) -> Self {
         let prefix = format!("/{index}");
-        for issue in std::iter::once(&mut error.pointer)
-            .chain(error.related.iter_mut().map(|d| &mut d.pointer))
-        {
-            issue.insert_str(0, &prefix);
+        for issue in &mut error.related {
+            issue.pointer.insert_str(0, &prefix);
+        }
+        if error.pointer.is_empty() {
+            error.pointer = prefix;
+        } else {
+            error.pointer.insert_str(0, &prefix);
         }
         Self { index, error }
     }
