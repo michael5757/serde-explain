@@ -1,0 +1,64 @@
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+#![doc = include_str!("../README.md")]
+
+mod diagnostic;
+mod report;
+
+use serde::Deserialize;
+use serde_json::value::RawValue;
+
+pub use diagnostic::{Diagnostic, Kind};
+pub use report::{Accepted, Rejection, Report};
+
+/// Decodes the elements of a JSON array independently. Equivalent to [`from_slice`].
+///
+/// # Errors
+/// Returns a document diagnostic if the input cannot be read as one JSON array.
+/// Individual type errors appear in [`Report::rejected`].
+pub fn from_str<'de, T: Deserialize<'de>>(input: &'de str) -> Result<Report<T>, Diagnostic> {
+    from_slice(input.as_bytes())
+}
+
+/// Decodes a JSON array from bytes. The type parameter is **one element**.
+///
+/// Records can borrow from the input. Each rejection carries a zero-based
+/// index and a JSON Pointer starting at the array root.
+///
+/// # Errors
+/// Returns a document diagnostic for malformed input or a non-array root.
+pub fn from_slice<'de, T: Deserialize<'de>>(input: &'de [u8]) -> Result<Report<T>, Diagnostic> {
+    // Frame the entire array before invoking any user deserializer. RawValue
+    // preserves duplicate keys, number spelling and borrowed strings.
+    let records: Vec<&RawValue> = serde_json::from_slice(input).map_err(Diagnostic::document)?;
+    let mut valid = Vec::new();
+    let mut rejected = Vec::new();
+    for (index, raw) in records.into_iter().enumerate() {
+        match decode(raw.get().as_bytes(), Some(index)) {
+            Ok(value) => valid.push(Accepted { index, value }),
+            Err(error) => rejected.push(Rejection { index, error }),
+        }
+    }
+    Ok(Report::new(valid, rejected))
+}
+
+/// Decodes exactly one JSON value of any shape, including an object or array.
+///
+/// # Errors
+/// Returns the first deserialization error, or a diagnostic for trailing data.
+pub fn parse_record<'de, T: Deserialize<'de>>(input: &'de [u8]) -> Result<T, Diagnostic> {
+    decode(input, None)
+}
+
+fn decode<'de, T: Deserialize<'de>>(
+    input: &'de [u8],
+    index: Option<usize>,
+) -> Result<T, Diagnostic> {
+    let mut decoder = serde_json::Deserializer::from_slice(input);
+    let value = serde_path_to_error::deserialize(&mut decoder)
+        .map_err(|err| Diagnostic::tracked(index, err))?;
+    decoder
+        .end()
+        .map_err(|err| Diagnostic::new(index, None, &err))?;
+    Ok(value)
+}

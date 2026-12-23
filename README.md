@@ -1,0 +1,157 @@
+# serde-explain
+
+One bad price in a JSON array can make `serde_json::from_str::<Vec<Product>>`
+fail the entire import. With `serde-explain`, you get the products that parsed
+and a list of the ones that didn't. Both lists keep the original array indices.
+
+For example, decoding `[12, "17", 300, 9]` as a batch of `u8` gives you
+`12` and `9` at indices 0 and 3. The other records have different problems.
+`/1` is a string, and `/2` is outside the range of a `u8`.
+
+## Install
+
+Add these dependencies to your project's `Cargo.toml`. The first version
+is available directly from GitHub.
+
+```toml
+[dependencies]
+serde-explain = { git = "https://github.com/michael5757/serde-explain.git", tag = "v0.1.0" }
+serde = { version = "1", features = ["derive"] }
+```
+
+## Import a batch
+
+Pass the type of **one record** to `from_str`. Use `from_slice` instead if
+you already have a byte buffer.
+
+```rust
+use serde::Deserialize;
+use serde_explain::{from_str, Diagnostic};
+
+#[derive(Deserialize)]
+struct Product {
+    name: String,
+    price_cents: u32,
+}
+
+fn main() -> Result<(), Diagnostic> {
+    let input = r#"[
+        {"name": "Pen", "price_cents": 150},
+        {"name": "Ink", "price_cents": "500"},
+        {"name": "Pad", "price_cents": 300}
+    ]"#;
+
+    let report = from_str::<Product>(input)?;
+    for row in report.valid() {
+        println!("#{}: {} ({} cents)", row.index, row.value.name, row.value.price_cents);
+    }
+    for row in report.rejected() {
+        println!("Check {}", row.error.pointer);
+    }
+    Ok(())
+}
+```
+
+```text
+#0: Pen (150 cents)
+#2: Pad (300 cents)
+Check /1/price_cents
+```
+
+The price of the ink is a quoted string. Serde expects an unsigned integer.
+If your application accepts both forms, define that conversion on the field
+using Serde's [`deserialize_with`](https://serde.rs/field-attrs.html#deserialize_with).
+
+## One record
+
+Use `parse_record` for one complete JSON value, including a single array.
+
+```rust
+use serde_explain::parse_record;
+use std::collections::BTreeMap;
+
+let input = br#"{"counts":[3, true]}"#;
+let error = parse_record::<BTreeMap<String, Vec<u32>>>(input).unwrap_err();
+assert_eq!(error.pointer, "/counts/1");
+assert!(error.detail().contains("expected u32"));
+```
+
+## When does a batch fail?
+
+| Input | Result |
+| --- | --- |
+| `[1, "2", 3]` for `u32` | Accepted indices 0 and 2, rejected index 1 |
+| `[false, null]` for `u32` | Successful report with two rejections |
+| `[]` | Successful empty report |
+| `[1, 2,` or `[1] [2]` | Document error, no report |
+| `{"n":1}` | Non-array root, document error |
+
+Check `report.rejected()` even when the batch call succeeds. Use
+`report.into_parts()` to move both vectors out without cloning.
+
+## Diagnostics
+
+- `pointer` is a best-effort [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901).
+  In a batch the first token is the index. The empty string means the root.
+  A missing field usually points to the containing object. Flattened fields,
+  untagged enums and custom deserializers can obscure the exact path.
+- `kind` comes from the JSON decoder. Use this category for branching.
+  The human-readable text in `detail()` can change across Serde versions.
+- `line` and `column` locate the decoder's failure, sometimes at the end of a
+  token. They are relative to the raw element for a batch rejection, or to
+  the full input for a document error and for `parse_record`. The column
+  counts bytes. Zero can indicate a missing position or a line boundary.
+- Each diagnostic stores the original error text, which may contain input
+  values. Formatting and serializing a diagnostic omit that text. Object
+  keys still appear in paths. A full report also includes accepted data.
+  Review these fields before logging or sharing.
+
+To export only rejections, add `serde_json = "1"` to your dependencies.
+
+```rust
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let report = serde_explain::from_slice::<u8>(br#"[12, "private"]"#)?;
+    let json = serde_json::to_string(report.rejected())?;
+    assert!(!json.contains("private"));
+    assert!(json.contains("/1"));
+    Ok(())
+}
+```
+
+## Scope and cost
+
+The batch decoder first reads the array as borrowed `serde_json::value::RawValue`
+slices. It then decodes each element separately with `serde_path_to_error`.
+This preserves duplicate keys for the target deserializer and allows borrowed
+fields. It also scans elements twice and needs memory for the input, one slice
+per record and both output partitions. Set input size limits in your application.
+
+Version 0.1 reports the first error per rejected element. It does not repair
+broken JSON, infer enum variants, run a separate validation engine, or save
+rejected payloads. Keep the original input if you need to retry records.
+
+## Local checks and examples
+
+```sh
+git clone https://github.com/michael5757/serde-explain.git
+cd serde-explain
+cargo test --locked
+cargo run --example batch
+cargo run --example single
+cargo run --example rejections
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo doc --no-deps --open
+```
+
+The [examples](https://github.com/michael5757/serde-explain/tree/main/examples)
+cover borrowed fields, nested errors and exporting rejections.
+See the [contributing guide](https://github.com/michael5757/serde-explain/blob/main/CONTRIBUTING.md)
+for local checks and the [changelog](https://github.com/michael5757/serde-explain/blob/main/CHANGELOG.md)
+for version history. Please report security concerns
+[privately](https://github.com/michael5757/serde-explain/security/advisories/new).
+
+## License
+
+Choose either the [MIT License](https://github.com/michael5757/serde-explain/blob/main/LICENSE-MIT)
+or the [Apache License 2.0](https://github.com/michael5757/serde-explain/blob/main/LICENSE-APACHE).

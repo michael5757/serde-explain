@@ -1,0 +1,49 @@
+# Contributing to serde-explain
+
+A small failing example is a great place to start. If a pointer looks wrong,
+show the JSON, the Rust type and the path you expected. Replace customer data
+with invented values, including names that appear as object keys.
+
+## Set up a checkout
+
+Use stable Rust with Cargo, rustfmt and Clippy. If you use rustup, run
+`rustup component add rustfmt clippy` to install the two development tools.
+
+```sh
+git clone https://github.com/michael5757/serde-explain.git
+cd serde-explain
+cargo test --locked
+cargo run --example batch
+```
+
+## Where things live
+
+- [src/lib.rs](src/lib.rs) splits a batch into raw elements and calls the typed decoder.
+- [src/diagnostic.rs](src/diagnostic.rs) translates paths into JSON Pointers and controls what gets printed.
+- [src/report.rs](src/report.rs) keeps accepted and rejected records in input order.
+- [tests/batches.rs](tests/batches.rs) covers the boundary between a document error and a rejected element.
+- [tests/diagnostics.rs](tests/diagnostics.rs) checks positions, escaping and message visibility.
+
+The README doubles as the crate documentation. Cargo runs its Rust examples
+as doctests, so keep them runnable.
+
+## Before opening a pull request
+
+For a bug fix, start with a regression test that fails on the current code.
+For a change to the public API, include a short example of how someone would
+use it. If the change affects a batch, check what happens to the records on
+both sides of a rejected element.
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cargo doc --no-deps --locked
+```
+
+CI runs manually. Include the checks you ran in your pull request. If you
+propose a change to how errors are displayed, explain what a caller might
+see in their logs.
+
+Contributions are offered under the project's MIT or Apache-2.0 dual license
+unless you explicitly state otherwise.

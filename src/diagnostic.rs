@@ -1,0 +1,121 @@
+use serde::Serialize;
+use serde_json::error::Category;
+use serde_path_to_error::{Path, Segment};
+use std::fmt;
+
+/// Classification reported by the JSON decoder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Kind {
+    /// The value does not match the requested Rust type.
+    Data,
+    /// Invalid JSON syntax.
+    Syntax,
+    /// The input ended before the JSON value was complete.
+    Eof,
+    /// An input/output failure.
+    Io,
+}
+
+/// A failure with its best known JSON location.
+///
+/// Ordinary formatting and serialization omit the decoder message. Pointers
+/// still contain object keys. Inspect [`Diagnostic::detail`] only when appropriate.
+#[derive(Serialize)]
+pub struct Diagnostic {
+    /// Error category.
+    pub kind: Kind,
+    /// RFC 6901 pointer. An empty string means the document root.
+    /// Missing fields can only be located at their containing object.
+    pub pointer: String,
+    /// Decoder line, relative to the individual record for batch rejections.
+    /// Starts at one, or zero when unavailable.
+    pub line: usize,
+    /// Decoder byte column, usually one-based. May be zero at a line boundary
+    /// or when the decoder provides no position.
+    pub column: usize,
+    #[serde(skip)]
+    detail: String,
+}
+
+impl Diagnostic {
+    /// Full decoder message. May contain input values or custom error text.
+    pub fn detail(&self) -> &str {
+        &self.detail
+    }
+
+    pub(crate) fn document(error: serde_json::Error) -> Self {
+        Self::new(None, None, &error)
+    }
+
+    pub(crate) fn tracked(
+        index: Option<usize>,
+        error: serde_path_to_error::Error<serde_json::Error>,
+    ) -> Self {
+        Self::new(index, Some(error.path()), error.inner())
+    }
+
+    pub(crate) fn new(
+        index: Option<usize>,
+        path: Option<&Path>,
+        error: &serde_json::Error,
+    ) -> Self {
+        let kind = match error.classify() {
+            Category::Data => Kind::Data,
+            Category::Syntax => Kind::Syntax,
+            Category::Eof => Kind::Eof,
+            Category::Io => Kind::Io,
+        };
+        let mut pointer = index.map(|i| format!("/{i}")).unwrap_or_default();
+        if let Some(path) = path {
+            for segment in path {
+                let token = match segment {
+                    Segment::Seq { index } => index.to_string(),
+                    Segment::Map { key } | Segment::Enum { variant: key } => {
+                        key.replace('~', "~0").replace('/', "~1")
+                    }
+                    // Stop at the last known ancestor instead of guessing a key.
+                    Segment::Unknown => break,
+                };
+                pointer.push('/');
+                pointer.push_str(&token);
+            }
+        }
+        Self {
+            kind,
+            pointer,
+            line: error.line(),
+            column: error.column(),
+            detail: error.to_string(),
+        }
+    }
+}
+
+impl fmt::Debug for Diagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Diagnostic")
+            .field("kind", &self.kind)
+            .field("pointer", &self.pointer)
+            .field("line", &self.line)
+            .field("column", &self.column)
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?} error at ", self.kind)?;
+        if self.pointer.is_empty() {
+            f.write_str("root")?;
+        } else {
+            write!(f, "{:?}", self.pointer)?;
+        }
+        if self.line != 0 {
+            write!(f, " (line {}, column {})", self.line, self.column)?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for Diagnostic {}
