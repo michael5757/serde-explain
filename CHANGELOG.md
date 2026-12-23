@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## [0.3.0](https://github.com/michael5757/serde-explain/releases/tag/v0.3.0) - 2026-12-23
 
 - Diagnose untagged enums with explicit candidate constructors. On failure,
   each candidate keeps its own name, JSON Pointer and error detail.
@@ -15,6 +15,13 @@
   Serialization writes the typed value without its origin.
 - Keep conversion failures separate from subsequent business rule failures.
   Existing types keep their decoding behavior until they opt in.
+
+### Upgrading from 0.2.0
+
+Update the Git dependency tag to `v0.3.0`. Existing fields still use
+Serde's normal decoding rules. For explicit enum attempts, serialized
+diagnostics now include the candidate name in `variant`. Other diagnostics
+omit that key.
 
 No new dependencies or Cargo features are required. Try the `conversion`,
 `untagged` and `stream` examples with `cargo run --example <name>`.
