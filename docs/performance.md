@@ -1,6 +1,6 @@
 # Import performance
 
-The benchmark compares the 0.3.0 tag with the 0.4.0 development build
+The benchmark compares the 0.3.0 tag with the 0.4.0 implementation
 on the same Windows x86-64 machine using rustc 1.100.1 and Cargo's optimized
 bench profile. It measures decoding and report construction from memory.
 There is no file, network or database I/O in the timed section.
@@ -18,6 +18,13 @@ count, warms up once and times eleven iterations. Run order was new/old,
 old/new, new/old. A change below 1% here is inconclusive. The test uses
 short unsigned integers and booleans as type mismatches. It does not
 measure strings, complex schemas, peak memory, file throughput or HTTP workloads.
+
+The [per-run results](benchmark-runs.csv) include the median and minimum
+in microseconds for each workload, version and round. The array test uses
+`123` for a valid `u32` and `false` for a type mismatch. The JSON Lines
+test repeats `123` followed by a newline and uses an empty callback.
+Every iteration checks the accepted count. The table compares elapsed
+time using `(new / old - 1) × 100`.
 
 ## Reproduce
 

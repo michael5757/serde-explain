@@ -10,13 +10,14 @@ For example, decoding `[12, "17", 300, 9]` as a batch of `u8` gives you
 
 ## Install
 
-To try 0.4.0 from this checkout, put the application and the library in
-neighboring directories. Adjust the path in the application's `Cargo.toml`
-if you use a different layout.
+Add these dependencies to your application's `Cargo.toml` to use
+[v0.4.0](https://github.com/michael5757/serde-explain/releases/tag/v0.4.0)
+directly from GitHub. If you're upgrading from 0.3, change the tag and
+keep your existing feature flags.
 
 ```toml
 [dependencies]
-serde-explain = { path = "../serde-explain" }
+serde-explain = { git = "https://github.com/michael5757/serde-explain.git", tag = "v0.4.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ```
@@ -193,7 +194,7 @@ feature and call `report.validate()`. Garde 0.23 requires Rust 1.87 or newer.
 
 ```toml
 [dependencies]
-serde-explain = { path = "../serde-explain", features = ["garde"] }
+serde-explain = { git = "https://github.com/michael5757/serde-explain.git", tag = "v0.4.0", features = ["garde"] }
 serde = { version = "1", features = ["derive"] }
 garde = { version = "0.23", features = ["derive"] }
 ```
@@ -510,6 +511,8 @@ size and content-type policy in the application.
 ## Local checks and examples
 
 ```sh
+git clone --branch v0.4.0 https://github.com/michael5757/serde-explain.git
+cd serde-explain
 cargo test --locked
 cargo test --locked --all-features
 cargo run --example quality

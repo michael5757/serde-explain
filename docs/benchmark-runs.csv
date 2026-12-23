@@ -1,0 +1,31 @@
+round,version,workload,median_us,minimum_us
+1,0.4.0,batch 0% invalid,4665,4576
+1,0.4.0,batch 1% invalid,5829,5715
+1,0.4.0,batch 10% invalid,14016,13708
+1,0.4.0,batch 50% invalid,48599,48247
+1,0.4.0,JSONL 1M,23320,23288
+1,0.3.0,batch 0% invalid,5030,4959
+1,0.3.0,batch 1% invalid,6426,6181
+1,0.3.0,batch 10% invalid,14356,14068
+1,0.3.0,batch 50% invalid,48715,47977
+1,0.3.0,JSONL 1M,55025,54990
+2,0.3.0,batch 0% invalid,5012,4963
+2,0.3.0,batch 1% invalid,6369,6151
+2,0.3.0,batch 10% invalid,14436,14378
+2,0.3.0,batch 50% invalid,48794,48510
+2,0.3.0,JSONL 1M,54860,54807
+2,0.4.0,batch 0% invalid,4645,4559
+2,0.4.0,batch 1% invalid,5819,5694
+2,0.4.0,batch 10% invalid,13705,13378
+2,0.4.0,batch 50% invalid,48362,47847
+2,0.4.0,JSONL 1M,23350,23298
+3,0.4.0,batch 0% invalid,4603,4521
+3,0.4.0,batch 1% invalid,5760,5660
+3,0.4.0,batch 10% invalid,14419,13509
+3,0.4.0,batch 50% invalid,49820,48373
+3,0.4.0,JSONL 1M,23399,23302
+3,0.3.0,batch 0% invalid,5063,5010
+3,0.3.0,batch 1% invalid,6409,6148
+3,0.3.0,batch 10% invalid,14658,14337
+3,0.3.0,batch 50% invalid,48859,48167
+3,0.3.0,JSONL 1M,55169,55000
